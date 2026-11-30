@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>UserScript smoke test</title>
+<pre id="submission-code">print("{{問題文}}")
+print("$&amp;")</pre>
+<table><tr><th>Task</th><td><a href="/contests/demo/tasks/demo_a">A - One - Two</a></td></tr></table>
+<output>実行中…</output>
+<script>
+  // Serve the repository root over HTTP and open /tests/smoke.html.
+  history.replaceState(null, '', '/contests/demo/submissions/123');
+  let template = '{{コンテスト名}} {{問題記号}} {{問題名}}\n{{提出コード}}\n{{未知}}';
+  let clipboard;
+  let requests = 0;
+  const GM_getValue = () => template;
+  const GM = {
+    setClipboard: async text => { clipboard = text; },
+    setValue: async (key, text) => { template = text; }
+  };
+  window.fetch = async () => {
+    requests++;
+    return new Response(null, { status: 403 });
+  };
+</script>
+<script src="/ac-submission-explainer.user.js"></script>
+<script type="module">
+  const output = document.querySelector('output');
+  const copy = document.querySelector('button');
+  async function clickCopy() {
+    copy.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    if (copy.disabled) throw new Error('コピーボタンが無効のままです');
+  }
+  try {
+    await clickCopy();
+    const expected = 'demo A One - Two\nprint("{{問題文}}")\nprint("$&")\n{{未知}}';
+    if (clipboard !== expected || requests !== 0) throw new Error('テンプレートの展開に失敗しました');
+    document.querySelector('summary').click();
+    const editor = document.querySelector('textarea');
+    if (editor.value !== template) throw new Error('設定を開くときに保存済みの値を表示できませんでした');
+    editor.value = '{{問題文}}';
+    document.querySelector('form').requestSubmit();
+    await clickCopy();
+    const status = document.querySelector('[role="status"]').textContent;
+    if (clipboard !== expected || requests !== 1 || !status.includes('403')) throw new Error('取得失敗時の処理が不正です');
+    output.textContent = 'PASS';
+  } catch (error) {
+    output.textContent = error.message;
+    throw error;
+  }
+</script>
+</html>
