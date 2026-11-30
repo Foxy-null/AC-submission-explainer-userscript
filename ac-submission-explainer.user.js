@@ -1,14 +1,13 @@
 // ==UserScript==
 // @name         AC submission explainer
 // @namespace    https://github.com/Foxy-null/AC-submission-explainer-userscript
-// @version      1.0.0
+// @version      1.0.1
 // @description  AtCoderの提出ページで、問題文と提出コードを使った解説プロンプトをコピーします。
 // @match        https://atcoder.jp/contests/*/submissions/*
 // @noframes
 // @require      https://cdn.jsdelivr.net/npm/turndown@7.1.1/dist/turndown.js#sha256=b7e8f59e7c80aa531f6feaea211e70594ba5dac88696161b4f907a00b5d58fa0
-// @grant        GM_getValue
+// @grant        GM.getValue
 // @grant        GM.setValue
-// @grant        GM.setClipboard
 // ==/UserScript==
 
 (() => {
@@ -28,7 +27,7 @@
 
 {{問題文}}`;
   const fields = ['問題文', '提出コード', 'コンテスト名', '問題記号', '問題名'];
-  const readTemplate = () => GM_getValue('promptTemplate', defaultTemplate);
+  const readTemplate = () => GM.getValue('promptTemplate', defaultTemplate);
 
   function taskLink() {
     const header = [...document.querySelectorAll('tr th')].find(th => /^(問題|Task)$/.test(th.textContent.trim()));
@@ -97,7 +96,10 @@
     copy.disabled = true;
     status.textContent = 'プロンプトを生成しています…';
     try {
-      await GM.setClipboard(await generate(readTemplate()), 'text');
+      // Safariでは、問題文の取得を待つ前にタップ操作から書き込みを開始する。
+      const prompt = readTemplate().then(generate);
+      const item = new ClipboardItem({ 'text/plain': prompt });
+      await Promise.all([prompt, navigator.clipboard.write([item])]);
       status.textContent = 'コピーしました。';
     } catch (error) {
       status.textContent = `コピーできませんでした。 ${error.message}`;
@@ -107,8 +109,17 @@
   });
 
   const summary = details.querySelector('summary');
-  summary.addEventListener('click', () => {
-    if (!details.open) editor.value = readTemplate();
+  summary.addEventListener('click', async () => {
+    if (details.open || form.hidden) return;
+    form.hidden = true;
+    try {
+      editor.value = await readTemplate();
+    } catch (error) {
+      details.open = false;
+      status.textContent = `テンプレートを読み込めませんでした。 ${error.message}`;
+    } finally {
+      form.hidden = false;
+    }
   });
   for (const field of fields) {
     const button = document.createElement('button');
