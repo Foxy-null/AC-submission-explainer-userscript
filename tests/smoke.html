@@ -9,13 +9,17 @@ print("$&amp;")</pre>
 <script>
   // Serve the repository root over HTTP and open /tests/smoke.html.
   history.replaceState(null, '', '/contests/demo/submissions/123');
-  let template = '{{コンテスト名}} {{問題記号}} {{問題名}}\n{{提出コード}}\n{{未知}}';
+  let template;
   let clipboard;
+  let clicking = false;
   let requests = 0;
-  const GM_getValue = () => template;
   const GM = {
-    setClipboard: async text => { clipboard = text; },
+    getValue: async (key, initial) => template ?? initial,
     setValue: async (key, text) => { template = text; }
+  };
+  navigator.clipboard.write = async ([item]) => {
+    if (!clicking) throw new Error('タップ操作の後に書き込みを開始しました');
+    clipboard = await (await item.getType('text/plain')).text();
   };
   window.fetch = async () => {
     requests++;
@@ -26,17 +30,30 @@ print("$&amp;")</pre>
 <script type="module">
   const output = document.querySelector('output');
   const copy = document.querySelector('button');
+  const summary = document.querySelector('summary');
+  const editor = document.querySelector('textarea');
   async function clickCopy() {
+    clicking = true;
     copy.click();
-    await new Promise(resolve => setTimeout(resolve, 0));
-    if (copy.disabled) throw new Error('コピーボタンが無効のままです');
+    clicking = false;
+    const deadline = performance.now() + 2000;
+    while (copy.disabled) {
+      if (performance.now() > deadline) throw new Error('コピーボタンが無効のままです');
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
   }
   try {
+    summary.click();
+    await Promise.resolve();
+    if (!editor.value.includes('{{問題文}}') || !editor.value.includes('{{提出コード}}')) throw new Error('初期テンプレートが空白または不正です');
+    editor.value = '{{コンテスト名}} {{問題記号}} {{問題名}}\n{{提出コード}}\n{{未知}}';
+    document.querySelector('form').requestSubmit();
+    await Promise.resolve();
     await clickCopy();
     const expected = 'demo A One - Two\nprint("{{問題文}}")\nprint("$&")\n{{未知}}';
     if (clipboard !== expected || requests !== 0) throw new Error('テンプレートの展開に失敗しました');
-    document.querySelector('summary').click();
-    const editor = document.querySelector('textarea');
+    summary.click();
+    await Promise.resolve();
     if (editor.value !== template) throw new Error('設定を開くときに保存済みの値を表示できませんでした');
     editor.value = '{{問題文}}';
     document.querySelector('form').requestSubmit();
